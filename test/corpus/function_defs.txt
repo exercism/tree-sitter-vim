@@ -430,3 +430,28 @@ endfunction
         (scope)
         (identifier))
       parameters: (parameters))))
+
+================================================================================
+Function at the end of a file with no final newline
+================================================================================
+
+function! s:Double(n) abort
+  return a:n * 2
+endfunction
+--------------------------------------------------------------------------------
+
+(script_file
+  (function_definition
+    (bang)
+    (function_declaration
+      (scoped_identifier
+        (scope)
+        (identifier))
+      (parameters
+        (identifier)))
+    (body
+      (return_statement
+        (binary_operation
+          (argument
+            (identifier))
+          (integer_literal))))))

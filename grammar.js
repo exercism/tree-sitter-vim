@@ -135,7 +135,13 @@ export default grammar({
   extras: ($) => [$._line_continuation, $.line_continuation_comment, /[\t ]/],
 
   rules: {
-    script_file: ($) => optional($._separated_statements),
+    // The last statement of a file needs no separator, because files often
+    // end with `endfunction` and no final newline.
+    script_file: ($) =>
+      choice(
+        optional($._separated_statements),
+        seq(optional($._separated_statements), $._statement),
+      ),
 
     _cmd_separator: ($) => choice($._newline_or_pipe, $.comment),
 
