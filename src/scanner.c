@@ -484,6 +484,22 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer,
 
     lexer->result_symbol = COMMENT;
     return true;
+  } else if (valid_symbols[COMMENT] && lexer->lookahead == '#'
+             && !s->ignore_comments) {
+    // Vim9 script comments start with `#` and a space, or `#` alone on a
+    // line. `#{` is a legacy dictionary literal, so it is not a comment.
+    advance(lexer, false);
+    if (lexer->lookahead != ' ' && lexer->lookahead != '\t'
+        && lexer->lookahead != '\n' && lexer->lookahead != '\r'
+        && lexer->lookahead != '\0') {
+      return false;
+    }
+    while (lexer->lookahead != '\n' && lexer->lookahead != '\r' && lexer->lookahead != '\0') {
+      advance(lexer, false);
+    }
+
+    lexer->result_symbol = COMMENT;
+    return true;
   } else if (valid_symbols[STRING]) {
     return lex_string(lexer);
   }
