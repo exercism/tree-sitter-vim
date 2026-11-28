@@ -1108,6 +1108,7 @@ export default grammar({
           "function",
           choice(
             alias($._immediate_identifier, $.identifier),
+            $.scoped_identifier,
             alias($._immediate_lambda_expression, $.lambda_expression)
           )
         ),

@@ -8291,6 +8291,10 @@
                 "value": "identifier"
               },
               {
+                "type": "SYMBOL",
+                "name": "scoped_identifier"
+              },
+              {
                 "type": "ALIAS",
                 "content": {
                   "type": "SYMBOL",
