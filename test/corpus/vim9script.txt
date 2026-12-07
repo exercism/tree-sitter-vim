@@ -1,0 +1,210 @@
+================================================================================
+Vim9 function
+================================================================================
+
+def g:Rebase(digits: list<number>,
+             inputBase: number,
+             outputBase: number = 10): list<number>
+  return digits
+enddef
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (function_definition
+    (function_declaration
+      name: (scoped_identifier
+        (scope)
+        (identifier))
+      parameters: (parameters
+        (typed_parameter
+          name: (identifier)
+          type: (type
+            name: (identifier)
+            (type
+              name: (identifier))))
+        (typed_parameter
+          name: (identifier)
+          type: (type
+            name: (identifier)))
+        (default_parameter
+          name: (identifier)
+          type: (type
+            name: (identifier))
+          value: (integer_literal)))
+      return_type: (type
+        name: (identifier)
+        (type
+          name: (identifier))))
+    (body
+      (return_statement
+        (identifier)))))
+
+================================================================================
+Vim9 function with a function type
+================================================================================
+
+def Apply(F: func(number): bool, ...rest: list<any>)
+enddef
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (function_definition
+    (function_declaration
+      name: (identifier)
+      parameters: (parameters
+        (typed_parameter
+          name: (identifier)
+          type: (type
+            name: (identifier)
+            (type
+              name: (identifier))
+            return_type: (type
+              name: (identifier))))
+        (typed_parameter
+          (spread)
+          name: (identifier)
+          type: (type
+            name: (identifier)
+            (type
+              name: (identifier))))))))
+
+================================================================================
+Vim9 declarations
+================================================================================
+
+var count = 0
+var names: list<string>
+const LIMIT: number = 10
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (var_statement
+    name: (identifier)
+    value: (integer_literal))
+  (var_statement
+    name: (identifier)
+    type: (type
+      name: (identifier)
+      (type
+        name: (identifier))))
+  (const_statement
+    (identifier)
+    type: (type
+      name: (identifier))
+    (integer_literal)))
+
+================================================================================
+Vim9 assignments
+================================================================================
+
+count = 1
+count += 1
+total /= base
+text ..= 'x'
+put =range(3)
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (assignment_statement
+    left: (identifier)
+    right: (integer_literal))
+  (assignment_statement
+    left: (identifier)
+    right: (integer_literal))
+  (assignment_statement
+    left: (identifier)
+    right: (identifier))
+  (assignment_statement
+    left: (identifier)
+    right: (string_literal))
+  (unknown_builtin_statement
+    (unknown_command_name)
+    (arguments
+      (command_argument))))
+
+================================================================================
+Vim9 calls and method calls as statements
+================================================================================
+
+Add(1, 2)
+result->add(digit)
+Build()->sort()
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (expression_statement
+    (call_expression
+      function: (identifier)
+      (integer_literal)
+      (integer_literal)))
+  (expression_statement
+    (method_expression
+      value: (identifier)
+      (call_expression
+        function: (identifier)
+        (identifier))))
+  (expression_statement
+    (method_expression
+      value: (call_expression
+        function: (identifier))
+      (call_expression
+        function: (identifier)))))
+
+================================================================================
+Vim9 lambda
+================================================================================
+
+eval list->filter((_, e) => e > 1)
+eval map((key: string): string => key)
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (eval_statement
+    (method_expression
+      value: (identifier)
+      (call_expression
+        function: (identifier)
+        (lambda_expression
+          (identifier)
+          (identifier)
+          (binary_operation
+            left: (identifier)
+            right: (integer_literal))))))
+  (eval_statement
+    (call_expression
+      function: (identifier)
+      (lambda_expression
+        (identifier)
+        type: (type
+          name: (identifier))
+        return_type: (type
+          name: (identifier))
+        (identifier)))))
+
+================================================================================
+Vim9 lines that start with ->
+================================================================================
+
+return sentence
+  ->tolower() # lower all characters
+  ->split('\zs')
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (return_statement
+    (method_expression
+      value: (method_expression
+        value: (identifier)
+        (call_expression
+          function: (identifier)))
+      (line_continuation_comment)
+      (call_expression
+        function: (identifier)
+        (string_literal)))))

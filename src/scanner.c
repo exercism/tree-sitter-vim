@@ -38,6 +38,8 @@ enum TokenType {
   COMMENT,
   LINE_CONTINUATION_COMMENT,
   BANG_FILTER,
+  VIM9_NAME,
+  PARAMETER_NEWLINE,
   // Many many many many keywords that are impossible to lex otherwise, see
   // src/keywords.h
   KEYWORDS_BASE
@@ -117,6 +119,13 @@ static void advance(TSLexer *lexer, bool skip) { lexer->advance(lexer, skip); }
 static void skip_space_tabs(TSLexer *lexer) {
   while (IS_SPACE_TABS(lexer->lookahead)) {
     advance(lexer, true);
+  }
+}
+
+// Looks past spaces and tabs after the end of the token has been marked.
+static void peek_past_space_tabs(TSLexer *lexer) {
+  while (IS_SPACE_TABS(lexer->lookahead)) {
+    advance(lexer, false);
   }
 }
 
@@ -332,6 +341,61 @@ static bool lex_scope(TSLexer *lexer) {
   }
 }
 
+// In Vim9 script, a line that starts with `->` continues the line before it.
+//   sentence
+//     ->tolower()
+static bool at_method_continuation(TSLexer *lexer) {
+  if (lexer->lookahead != '-') {
+    return false;
+  }
+  advance(lexer, false);
+  return lexer->lookahead == '>';
+}
+
+// In Vim9 script, a statement can start with a name and no command:
+//   count += 1
+//   Add(1, 2)
+//   result->add(digit)
+// The lexer is just past the first letters of the name. Vim9 script needs
+// white space around an assignment, so `put =range(3)` stays a command. A
+// name that starts with a capital letter can be a user command, so
+// `Builtin = b:=` stays a command too.
+static bool at_vim9_statement(TSLexer *lexer, bool capital) {
+  while (iswalnum(lexer->lookahead) || lexer->lookahead == '_' || lexer->lookahead == '#') {
+    advance(lexer, false);
+  }
+  if (lexer->lookahead == '(') {
+    return true;
+  }
+  if (lexer->lookahead == '-') {
+    advance(lexer, false);
+    return lexer->lookahead == '>';
+  }
+  if (capital || !IS_SPACE_TABS(lexer->lookahead)) {
+    return false;
+  }
+  peek_past_space_tabs(lexer);
+  if (lexer->lookahead == '-') {
+    advance(lexer, false);
+    if (lexer->lookahead == '>') {
+      return true;
+    }
+  } else if (lexer->lookahead == '.') {
+    advance(lexer, false);
+    if (lexer->lookahead == '.') {
+      advance(lexer, false);
+    }
+  } else if (lexer->lookahead == '+' || lexer->lookahead == '*'
+             || lexer->lookahead == '/' || lexer->lookahead == '%') {
+    advance(lexer, false);
+  }
+  if (lexer->lookahead != '=') {
+    return false;
+  }
+  advance(lexer, false);
+  return IS_SPACE_TABS(lexer->lookahead);
+}
+
 bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer,
                                            const bool *valid_symbols) {
   Scanner *s = (Scanner *)payload;
@@ -394,6 +458,11 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer,
     lexer->mark_end(lexer);
     skip_space_tabs(lexer);
 
+    if (at_method_continuation(lexer)) {
+      lexer->result_symbol = LINE_CONTINUATION;
+      return true;
+    }
+
     if (lexer->lookahead == '\\') {
       // You think this is a line continuation ? It might not
       advance(lexer, false);
@@ -423,6 +492,10 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer,
     } else if (valid_symbols[CMD_SEPARATOR]) {
       lexer->result_symbol = CMD_SEPARATOR;
       s->ignore_comments = false;
+      return true;
+    } else if (valid_symbols[PARAMETER_NEWLINE]) {
+      // The parameters of a Vim9 function can span several lines.
+      lexer->result_symbol = PARAMETER_NEWLINE;
       return true;
     } else {
       return false;
@@ -497,15 +570,30 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer,
     while (lexer->lookahead != '\n' && lexer->lookahead != '\r' && lexer->lookahead != '\0') {
       advance(lexer, false);
     }
-
+    lexer->mark_end(lexer);
     lexer->result_symbol = COMMENT;
+
+    // A comment before a line that starts with `->` doesn't end the
+    // statement.
+    if (lexer->lookahead == '\r') {
+      advance(lexer, false);
+    }
+    if (lexer->lookahead == '\n') {
+      advance(lexer, false);
+      peek_past_space_tabs(lexer);
+      if (at_method_continuation(lexer)) {
+        lexer->result_symbol = LINE_CONTINUATION_COMMENT;
+      }
+    }
     return true;
   } else if (valid_symbols[STRING]) {
     return lex_string(lexer);
   }
 
+  bool vim9_name = valid_symbols[VIM9_NAME] && !valid_symbols[HEREDOC_END];
+
   // Other keywords
-  if (iswlower(lexer->lookahead)) {
+  if (iswlower(lexer->lookahead) || (vim9_name && iswalpha(lexer->lookahead))) {
 #define KEYWORD_SIZE 30
     char keyword[KEYWORD_SIZE + 1] = { lexer->lookahead, 0 };
 
@@ -529,6 +617,17 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer,
         lexer->result_symbol = t + KEYWORDS_BASE;
         s->ignore_comments = keywords[t].ignore_comments_after;
         return true;
+      }
+    }
+
+    if (vim9_name) {
+      lexer->mark_end(lexer);
+      if (at_vim9_statement(lexer, iswupper(keyword[0]))) {
+        lexer->result_symbol = VIM9_NAME;
+        return true;
+      }
+      if (!iswlower(keyword[0])) {
+        return false;
       }
     }
 
