@@ -97,6 +97,9 @@ export function keywords($) {
     $._view,
     $._eval,
     $._substitute,
+    $._def,
+    $._enddef,
+    $._var,
     $.unknown_command_name
   ];
 };

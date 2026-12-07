@@ -95,6 +95,9 @@ typedef enum {
   VIEW = 93,
   EVAL = 94,
   SUBSTITUTE = 95,
+  DEF = 96,
+  ENDDEF = 97,
+  VAR = 98,
   UNKNOWN_COMMAND
 } kwid;
 
@@ -577,6 +580,21 @@ keyword keywords[] = {
   [SUBSTITUTE] = {
     .mandat = "s",
     .opt = "ubstitute",
+    .ignore_comments_after = false
+  },
+  [DEF] = {
+    .mandat = "def",
+    .opt = "",
+    .ignore_comments_after = false
+  },
+  [ENDDEF] = {
+    .mandat = "enddef",
+    .opt = "",
+    .ignore_comments_after = false
+  },
+  [VAR] = {
+    .mandat = "var",
+    .opt = "",
     .ignore_comments_after = false
   },
 };

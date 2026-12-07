@@ -130,6 +130,8 @@ export default grammar({
       $.comment,
       $.line_continuation_comment,
       $._bang_filter,
+      $._vim9_name,
+      $._parameter_newline,
     ].concat(keywords($)),
 
   extras: ($) => [$._line_continuation, $.line_continuation_comment, /[\t ]/],
@@ -154,6 +156,9 @@ export default grammar({
         choice(
           $.function_definition,
           $.let_statement,
+          $.var_statement,
+          $.assignment_statement,
+          $.expression_statement,
           $.unlet_statement,
           $.const_statement,
           $.set_statement,
@@ -520,8 +525,88 @@ export default grammar({
     _const_assignment: ($) =>
       seq(
         choice($._ident, $.list_assignment),
+        optional(seq(":", field("type", $.type))),
         choice(seq("=", $._expression), alias($._let_heredoc, $.heredoc))
       ),
+    // Vim9 script: var count: number = 0
+    var_statement: ($) =>
+      seq(
+        keyword($, "var"),
+        choice(
+          seq(
+            field("name", $.identifier),
+            optional(seq(":", field("type", $.type)))
+          ),
+          $.list_assignment
+        ),
+        optional(seq("=", field("value", $._expression)))
+      ),
+
+    // Vim9 script: count += 1
+    assignment_statement: ($) =>
+      seq(
+        field("left", $._vim9_identifier),
+        $._let_operator,
+        field("right", $._expression)
+      ),
+
+    // Vim9 script: Add(1, 2) and result->add(digit)
+    expression_statement: ($) =>
+      choice(
+        alias($._vim9_call_expression, $.call_expression),
+        alias($._vim9_method_expression, $.method_expression)
+      ),
+
+    // The scanner gives the first word of a Vim9 statement that has no
+    // command, such as `count` in `count += 1`.
+    _vim9_identifier: ($) =>
+      alias(
+        seq($._vim9_name, repeat(token.immediate(/(\w|#)+/))),
+        $.identifier
+      ),
+
+    _vim9_call_expression: ($) =>
+      seq(
+        field("function", $._vim9_identifier),
+        token.immediate("("),
+        optional(commaSep1($._expression)),
+        ")"
+      ),
+
+    _vim9_method_expression: ($) =>
+      prec.left(
+        seq(
+          field(
+            "value",
+            choice(
+              $._vim9_identifier,
+              alias($._vim9_call_expression, $.call_expression),
+              alias($._vim9_method_expression, $.method_expression)
+            )
+          ),
+          "->",
+          alias($._method_call_expression, $.call_expression)
+        )
+      ),
+
+    // Vim9 script: number, list<string>, func(number): bool
+    type: ($) =>
+      prec.right(
+        choice(
+          seq(
+            field("name", $.identifier),
+            optional(seq(token.immediate("<"), commaSep1($.type), ">"))
+          ),
+          seq(
+            field("name", $.identifier),
+            token.immediate("("),
+            commaSep($.type),
+            ")",
+            optional(seq(":", field("return_type", $.type)))
+          )
+        )
+      ),
+
     const_statement: ($) =>
       command(
         $,
@@ -624,13 +709,57 @@ export default grammar({
     command_argument: ($) => choice($.string_literal, /\S+/),
 
     function_definition: ($) =>
+      choice(
+        seq(
+          maybe_bang($, keyword($, "function")),
+          $.function_declaration,
+          any_order("dict", "range", "abort", "closure"),
+          $._cmd_separator,
+          alias(optional($._separated_statements), $.body),
+          keyword($, "endfunction")
+        ),
+        seq(
+          maybe_bang($, keyword($, "def")),
+          alias($._def_function_declaration, $.function_declaration),
+          $._cmd_separator,
+          alias(optional($._separated_statements), $.body),
+          keyword($, "enddef")
+        )
+      ),
+
+    // Vim9 script: def Add(a: number, b: number = 1): number
+    _def_function_declaration: ($) =>
+      prec(
+        PREC.CALL,
+        seq(
+          field("name", choice($._ident, $.field_expression)),
+          field("parameters", alias($._def_parameters, $.parameters)),
+          optional(seq(":", field("return_type", $.type)))
+        )
+      ),
+
+    _def_parameters: ($) =>
       seq(
-        maybe_bang($, keyword($, "function")),
-        $.function_declaration,
-        any_order("dict", "range", "abort", "closure"),
-        $._cmd_separator,
-        alias(optional($._separated_statements), $.body),
-        keyword($, "endfunction")
+        "(",
+        repeat($._parameter_newline),
+        optional(
+          seq(
+            sep1(
+              choice($.typed_parameter, $.default_parameter),
+              seq(",", repeat($._parameter_newline))
+            ),
+            optional(","),
+            repeat($._parameter_newline)
+          )
+        ),
+        ")"
+      ),
+
+    typed_parameter: ($) =>
+      seq(
+        optional($.spread),
+        field("name", $.identifier),
+        optional(seq(":", field("type", $.type)))
       ),
 
     function_declaration: ($) =>
@@ -658,7 +787,12 @@ export default grammar({
       ),
 
     default_parameter: ($) =>
-      seq(field("name", $.identifier), "=", field("value", $._expression)),
+      seq(
+        field("name", $.identifier),
+        optional(seq(":", field("type", $.type))),
+        "=",
+        field("value", $._expression)
+      ),
 
     // :h :_!
     bang: ($) => token.immediate("!"),
@@ -1221,7 +1355,22 @@ export default grammar({
 
     // :h lambda
     lambda_expression: ($) =>
-      seq("{", commaSep($.identifier), "->", $._expression, "}"),
+      choice(
+        seq("{", commaSep($.identifier), "->", $._expression, "}"),
+        // Vim9 script: (acc, value) => acc + value
+        prec.right(
+          seq(
+            "(",
+            commaSep(
+              seq($.identifier, optional(seq(":", field("type", $.type))))
+            ),
+            ")",
+            optional(seq(":", field("return_type", $.type))),
+            "=>",
+            $._expression
+          )
+        )
+      ),
     _immediate_lambda_expression: ($) =>
       seq(
         token.immediate("{"),

@@ -32,6 +32,8 @@
 [
   "function"
   "endfunction"
+  "def"
+  "enddef"
 ] @keyword.function
 
 ; Function related
@@ -50,6 +52,12 @@
 
 (default_parameter
   (identifier) @variable.parameter)
+
+(typed_parameter
+  name: (identifier) @variable.parameter)
+
+(type
+  name: (identifier) @type)
 
 [
   (bang)
@@ -74,6 +82,7 @@
   "let"
   "unlet"
   "const"
+  "var"
   "call"
   "execute"
   "normal"
@@ -305,6 +314,7 @@
   "..="
   "<<"
   "=<<"
+  "=>"
   (match_case)
 ] @operator
 
